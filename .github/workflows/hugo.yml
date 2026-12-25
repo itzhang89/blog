@@ -76,9 +76,9 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-  # Build and deploy the site to shser01 (Caddy static hosting for devhui.com)
+  # Build and deploy the site to the public domain
   deploy-server:
-    name: Deploy to shser01 (devhui.com)
+    name: Deploy to devhui.com
     runs-on: ubuntu-latest
     steps:
       - name: Install Hugo CLI
@@ -102,17 +102,22 @@ jobs:
             --minify \
             --baseURL "https://devhui.com/" \
             --destination public
-      - name: Deploy to shser01 via rsync
+      - name: Deploy to devhui.com via rsync
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_HOST: 47.116.3.16
-          DEPLOY_USER: root
-          DEPLOY_PATH: /var/www/devhui.com
+          DEPLOY_HOST: devhui.com
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
+          set -euo pipefail
+          : "${DEPLOY_SSH_KEY:?Missing DEPLOY_SSH_KEY}"
+          : "${DEPLOY_USER:?Missing DEPLOY_USER}"
+          : "${DEPLOY_PATH:?Missing DEPLOY_PATH}"
+          [[ "$DEPLOY_PATH" == /* && "$DEPLOY_PATH" != / ]] || { echo 'Invalid deployment path'; exit 1; }
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          rsync -avz --delete \
+          rsync -az --delete \
             -e "ssh -i ~/.ssh/deploy_key -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes" \
             public/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
